@@ -167,18 +167,13 @@
         </div>
       </div>
 
-      <label class="toggle">
-        <input type="checkbox" id="variants" />
-        <span>Not sure of the capitalisation? Also try common case variants (lower, UPPER, Capitalised, swapped).</span>
-      </label>
-
       <button type="submit" class="go" id="go">Unlock file</button>
     </form>
 
     <div class="msg" id="msg"></div>
 
     <div class="note">
-      <b>PDF</b> works fully offline once loaded. <b>Word / Excel / PowerPoint is experimental</b> — it works for many files but not all. If an Office file won't open here, use the local (laptop) version instead.
+      <b>PDF</b> works fully offline once loaded. <b>Word / Excel / PowerPoint is experimental</b> — it works for many files but not all.
     </div>
     <div class="foot">Your file never leaves this device.</div>
   </div>
@@ -208,7 +203,6 @@
   const go = document.getElementById("go");
   const msg = document.getElementById("msg");
   const form = document.getElementById("form");
-  const variantsBox = document.getElementById("variants");
 
   function humanSize(n) {
     if (n < 1024) return n + " B";
@@ -237,19 +231,6 @@
   ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
   drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; showFile(fileInput.files[0]); } });
   eye.addEventListener("click", () => { pw.type = pw.type === "password" ? "text" : "password"; });
-
-  // ---- password variants (small, fixed set — not a brute-force) ----
-  function passwordVariants(p, on) {
-    const out = [];
-    const add = v => { if (v && !out.includes(v)) out.push(v); };
-    add(p);
-    if (on) { add(p.toLowerCase()); add(p.toUpperCase());
-      add(p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
-      add(p.replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()));
-      add([...p].map(c => c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()).join(""));
-    }
-    return out;
-  }
 
   // ---- PDF via qpdf-wasm (fresh instance per attempt) ----
   // The Emscripten factory may be exported under any name (default or named),
@@ -313,22 +294,38 @@
   }
 
   // ---- Office via officecrypto-tool ----
-  let officeMod = null, BufferCls = null;
-  async function loadOffice() {
-    if (!officeMod) { const m = await import(OFFICE_LIB); officeMod = m.default || m; }
-    if (!BufferCls) { const b = await import(BUFFER_LIB); BufferCls = b.Buffer || (b.default && b.default.Buffer); }
-    return officeMod;
+  function toU8(res) {
+    if (!res) return null;
+    if (res instanceof Uint8Array) return res;              // Buffer is a Uint8Array subclass
+    if (res.buffer) return new Uint8Array(res.buffer, res.byteOffset || 0, res.byteLength);
+    if (Array.isArray(res)) return new Uint8Array(res);
+    return null;
   }
   async function unlockOffice(bytes, passwords) {
-    const oc = await loadOffice();
-    const input = BufferCls.from(bytes);
-    try { if (typeof oc.isEncrypted === "function" && !oc.isEncrypted(input)) throw new NotEncrypted(); }
-    catch (e) { if (e instanceof NotEncrypted) throw e; }
-    for (const p of passwords) {
-      try {
-        const res = await oc.decrypt(input, { password: p });
-        if (res && res.length) return { data: new Uint8Array(res), used: p };
-      } catch (_) { /* wrong password or unsupported — try next */ }
+    const m = await import(OFFICE_LIB);
+    const oc = (m && m.default && typeof m.default === "object") ? m.default : m;
+    const decryptFn = (oc && oc.decrypt) || (m && m.decrypt) || (m && m.default && m.default.decrypt);
+    const diag = "exports=" + JSON.stringify(Object.keys(m || {})) + " decrypt=" + typeof decryptFn;
+    if (typeof decryptFn !== "function") throw new Error("Office engine has no decrypt(). " + diag);
+
+    // Prepare candidate input forms — libraries differ on what they accept.
+    let BufferCls = null;
+    try { const b = await import(BUFFER_LIB); BufferCls = b.Buffer || (b.default && b.default.Buffer); } catch (_) {}
+    const inputs = [bytes];                                  // Uint8Array
+    if (BufferCls) { try { inputs.push(BufferCls.from(bytes)); } catch (_) {} }
+
+    let firstErr = null;
+    for (const inp of inputs) {
+      for (const p of passwords) {
+        try {
+          const u = toU8(await decryptFn(inp, { password: p }));
+          if (u && u.length) return { data: u, used: p };
+        } catch (e) { if (!firstErr) firstErr = e; }
+      }
+    }
+    if (firstErr) {
+      const msg = (firstErr && (firstErr.message || firstErr.name)) || String(firstErr);
+      throw new Error("Office decrypt failed: " + msg + " | " + diag);
     }
     throw new WrongPassword();
   }
@@ -351,7 +348,7 @@
 
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const passwords = passwordVariants(pw.value, variantsBox.checked);
+      const passwords = [pw.value];
       const { data, used } = isPdf ? await unlockPdf(bytes, passwords)
                                    : await unlockOffice(bytes, passwords);
 
@@ -367,13 +364,13 @@
       setMsg("Done — <strong>" + outName + "</strong> saved" + via + ".", "ok");
     } catch (err) {
       if (err instanceof WrongPassword) {
-        setMsg("That password didn't work. Double-check it" + (variantsBox.checked ? "" : ", or tick the case-variants option") + ".", "err");
+        setMsg("That password didn't work. Double-check it (passwords are case-sensitive).", "err");
       } else if (err instanceof NotEncrypted) {
         setMsg("This file doesn't appear to be password-protected.", "err");
       } else if (String(err).includes("Failed to fetch") || String(err).includes("import")) {
         setMsg("Couldn't load the engine. Check your internet connection and try again.", "err");
       } else if (isOffice) {
-        setMsg("This Office file couldn't be unlocked here (the browser engine doesn't support every format). Try the laptop version of UnlockR.", "err");
+        setMsg("Office unlock failed — " + err.message, "err");
       } else {
         setMsg("Something went wrong: " + err.message, "err");
       }
