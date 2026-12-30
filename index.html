@@ -182,7 +182,12 @@
   // ---- CDN engines (loaded on demand, in the browser) ----
   const QPDF_JS   = "https://cdn.jsdelivr.net/npm/@jspawn/qpdf-wasm/qpdf.js";
   const QPDF_WASM = "https://cdn.jsdelivr.net/npm/@jspawn/qpdf-wasm/qpdf.wasm";
-  const OFFICE_LIB = "https://esm.sh/officecrypto-tool";
+  // Try CDNs that provide a real Node "crypto" polyfill (SHA-512 etc.) in the browser.
+  const OFFICE_LIBS = [
+    "https://jspm.dev/officecrypto-tool",
+    "https://esm.run/officecrypto-tool",
+    "https://esm.sh/officecrypto-tool?deps=crypto-browserify"
+  ];
   const BUFFER_LIB = "https://esm.sh/buffer@6";
 
   const PDF_EXT = [".pdf"];
@@ -302,32 +307,33 @@
     return null;
   }
   async function unlockOffice(bytes, passwords) {
-    const m = await import(OFFICE_LIB);
-    const oc = (m && m.default && typeof m.default === "object") ? m.default : m;
-    const decryptFn = (oc && oc.decrypt) || (m && m.decrypt) || (m && m.default && m.default.decrypt);
-    const diag = "exports=" + JSON.stringify(Object.keys(m || {})) + " decrypt=" + typeof decryptFn;
-    if (typeof decryptFn !== "function") throw new Error("Office engine has no decrypt(). " + diag);
-
-    // Prepare candidate input forms — libraries differ on what they accept.
+    // Build candidate input forms — libraries differ on what they accept.
     let BufferCls = null;
     try { const b = await import(BUFFER_LIB); BufferCls = b.Buffer || (b.default && b.default.Buffer); } catch (_) {}
     const inputs = [bytes];                                  // Uint8Array
     if (BufferCls) { try { inputs.push(BufferCls.from(bytes)); } catch (_) {} }
 
-    let firstErr = null;
-    for (const inp of inputs) {
-      for (const p of passwords) {
-        try {
-          const u = toU8(await decryptFn(inp, { password: p }));
-          if (u && u.length) return { data: u, used: p };
-        } catch (e) { if (!firstErr) firstErr = e; }
+    const errs = [];
+    for (const url of OFFICE_LIBS) {
+      let decryptFn = null;
+      try {
+        const m = await import(url);
+        const oc = (m && m.default && typeof m.default === "object") ? m.default : m;
+        decryptFn = (oc && oc.decrypt) || (m && m.decrypt) || (m && m.default && m.default.decrypt);
+      } catch (e) { errs.push("load: " + ((e && e.message) || e)); continue; }
+      if (typeof decryptFn !== "function") { errs.push("no decrypt()"); continue; }
+
+      for (const inp of inputs) {
+        for (const p of passwords) {
+          try {
+            const u = toU8(await decryptFn(inp, { password: p }));
+            if (u && u.length) return { data: u, used: p };
+          } catch (e) { errs.push((e && (e.message || e.name)) || String(e)); }
+        }
       }
     }
-    if (firstErr) {
-      const msg = (firstErr && (firstErr.message || firstErr.name)) || String(firstErr);
-      throw new Error("Office decrypt failed: " + msg + " | " + diag);
-    }
-    throw new WrongPassword();
+    const uniq = [...new Set(errs)].slice(0, 3).join(" | ");
+    throw new Error("Office decrypt failed: " + (uniq || "unknown"));
   }
 
   // ---- submit ----
