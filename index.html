@@ -240,11 +240,26 @@
   }
 
   // ---- PDF via qpdf-wasm (fresh instance per attempt) ----
-  async function runQpdf(bytes, password) {
+  // The Emscripten factory may be exported under any name (default or named),
+  // so find the first callable export rather than assuming its name.
+  let qpdfFactory = null;
+  async function getQpdfFactory() {
+    if (qpdfFactory) return qpdfFactory;
     const m = await import(QPDF_JS);
-    const createModule = m.default || m.createModule || m;
+    let f = (typeof m.default === "function") ? m.default : null;
+    if (!f) for (const k of Object.keys(m)) { if (typeof m[k] === "function") { f = m[k]; break; } }
+    if (!f && m.default && typeof m.default === "object") {
+      for (const k of Object.keys(m.default)) { if (typeof m.default[k] === "function") { f = m.default[k]; break; } }
+    }
+    if (!f) throw new Error("PDF engine: no factory found. Exports = " + JSON.stringify(Object.keys(m)));
+    qpdfFactory = f;
+    return f;
+  }
+  async function runQpdf(bytes, password) {
+    const factory = await getQpdfFactory();
     let stderr = "";
-    const mod = await createModule({
+    const mod = await factory({
+      noExitRuntime: true,
       locateFile: (p) => p.endsWith(".wasm") ? QPDF_WASM : p,
       print: () => {},
       printErr: (t) => { stderr += t + "\n"; },
