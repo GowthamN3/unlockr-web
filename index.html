@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0f1115" />
+<title>UnlockR</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #171a21;
+    --card-2: #1d212b;
+    --line: #2a2f3a;
+    --text: #e7eaf0;
+    --muted: #9aa3b2;
+    --accent: #6c8cff;
+    --accent-2: #8a7bff;
+    --ok: #35c28b;
+    --err: #ff6b7a;
+    --warn: #e7b65b;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #1a2030 0%, var(--bg) 55%);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 30px 24px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center;
+  }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 22px; line-height: 1.5; }
+
+  .drop {
+    border: 1.5px dashed var(--line);
+    border-radius: 14px;
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    background: var(--card-2);
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: #1b2130; }
+  .drop .big { font-size: 14px; }
+  .drop .small { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .drop.has-file { border-style: solid; border-color: var(--accent); text-align: left; }
+  .filepill { display: flex; align-items: center; gap: 10px; }
+  .filepill .ic { width: 30px; height: 30px; border-radius: 8px; background: #263149; display: grid; place-items: center; flex: none; }
+  .filepill .nm { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filepill .sz { color: var(--muted); font-size: 11px; }
+  input[type=file] { display: none; }
+
+  .field { margin-top: 18px; }
+  label.lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+  .pwwrap { position: relative; }
+  input[type=text], input[type=password] {
+    width: 100%; padding: 13px 44px 13px 14px;
+    background: var(--card-2); border: 1px solid var(--line);
+    border-radius: 11px; color: var(--text); font-size: 16px; outline: none;
+    transition: border-color .15s;
+  }
+  input:focus { border-color: var(--accent); }
+  .eye {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    padding: 6px; display: grid; place-items: center;
+  }
+  .eye:hover { color: var(--text); }
+
+  .toggle { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; cursor: pointer; }
+  .toggle input { accent-color: var(--accent); width: 16px; height: 16px; margin-top: 1px; flex: none; }
+  .toggle span { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+
+  button.go {
+    width: 100%; margin-top: 22px; padding: 15px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border: none; border-radius: 12px; color: #fff; font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: transform .08s, opacity .15s;
+  }
+  button.go:active { transform: scale(.99); }
+  button.go:disabled { opacity: .55; cursor: default; }
+
+  .msg { margin-top: 16px; font-size: 13px; border-radius: 11px; padding: 12px 14px; display: none; line-height: 1.45; }
+  .msg.show { display: block; }
+  .msg.ok { background: rgba(53,194,139,.12); color: var(--ok); border: 1px solid rgba(53,194,139,.3); }
+  .msg.err { background: rgba(255,107,122,.1); color: var(--err); border: 1px solid rgba(255,107,122,.3); }
+  .msg.info { background: rgba(108,140,255,.1); color: #aebcff; border: 1px solid rgba(108,140,255,.3); }
+
+  .spinner { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; display:inline-block; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .note { margin-top: 18px; font-size: 11.5px; color: var(--muted); line-height: 1.5; border-top: 1px solid var(--line); padding-top: 14px; }
+  .note b { color: var(--warn); font-weight: 600; }
+  .foot { margin-top: 14px; text-align: center; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="9" rx="2"></rect>
+          <path d="M8 11V8a4 4 0 0 1 7.5-2"></path>
+        </svg>
+      </div>
+      <h1>UnlockR</h1>
+    </div>
+    <p class="sub">Remove the password from a file you own, right here in your browser. Pick a file, enter the password you know, and get a clean copy. Nothing is uploaded — it all happens on your device.</p>
+
+    <form id="form">
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt" />
+        <div id="dropEmpty">
+          <div class="big">Tap to choose a file</div>
+          <div class="small">PDF, Word, Excel, PowerPoint</div>
+        </div>
+        <div id="dropFull" class="filepill" style="display:none;">
+          <div class="ic">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#9fb4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          </div>
+          <div style="min-width:0;">
+            <div class="nm" id="fileName">—</div>
+            <div class="sz" id="fileSize"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="lbl" for="pw">Password</label>
+        <div class="pwwrap">
+          <input type="password" id="pw" placeholder="Enter the file's password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="button" class="eye" id="eye" aria-label="Show password">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <label class="toggle">
+        <input type="checkbox" id="variants" />
+        <span>Not sure of the capitalisation? Also try common case variants (lower, UPPER, Capitalised, swapped).</span>
+      </label>
+
+      <button type="submit" class="go" id="go">Unlock file</button>
+    </form>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="note">
+      <b>PDF</b> works fully offline once loaded. <b>Word / Excel / PowerPoint is experimental</b> — it works for many files but not all. If an Office file won't open here, use the local (laptop) version of UnlockR.
+    </div>
+    <div class="foot">Your file never leaves this device.</div>
+  </div>
+
+<script type="module">
+  // ---- CDN engines (loaded on demand, in the browser) ----
+  const QPDF_JS   = "https://cdn.jsdelivr.net/npm/@jspawn/qpdf-wasm/qpdf.js";
+  const QPDF_WASM = "https://cdn.jsdelivr.net/npm/@jspawn/qpdf-wasm/qpdf.wasm";
+  const OFFICE_LIB = "https://esm.sh/officecrypto-tool";
+  const BUFFER_LIB = "https://esm.sh/buffer@6";
+
+  const PDF_EXT = [".pdf"];
+  const OFFICE_EXT = [".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt"];
+
+  class WrongPassword extends Error {}
+  class NotEncrypted extends Error {}
+
+  // ---- DOM ----
+  const fileInput = document.getElementById("file");
+  const drop = document.getElementById("drop");
+  const dropEmpty = document.getElementById("dropEmpty");
+  const dropFull = document.getElementById("dropFull");
+  const fileName = document.getElementById("fileName");
+  const fileSize = document.getElementById("fileSize");
+  const pw = document.getElementById("pw");
+  const eye = document.getElementById("eye");
+  const go = document.getElementById("go");
+  const msg = document.getElementById("msg");
+  const form = document.getElementById("form");
+  const variantsBox = document.getElementById("variants");
+
+  function humanSize(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+  function extOf(name) {
+    const i = name.lastIndexOf(".");
+    return i === -1 ? "" : name.slice(i).toLowerCase();
+  }
+  function setMsg(text, kind) { msg.className = "msg show " + kind; msg.innerHTML = text; }
+  function clearMsg() { msg.className = "msg"; }
+
+  function showFile(f) {
+    if (!f) { dropEmpty.style.display = ""; dropFull.style.display = "none"; drop.classList.remove("has-file"); return; }
+    fileName.textContent = f.name;
+    fileSize.textContent = humanSize(f.size);
+    dropEmpty.style.display = "none";
+    dropFull.style.display = "flex";
+    drop.classList.add("has-file");
+  }
+
+  drop.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => showFile(fileInput.files[0]));
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+  drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; showFile(fileInput.files[0]); } });
+  eye.addEventListener("click", () => { pw.type = pw.type === "password" ? "text" : "password"; });
+
+  // ---- password variants (small, fixed set — not a brute-force) ----
+  function passwordVariants(p, on) {
+    const out = [];
+    const add = v => { if (v && !out.includes(v)) out.push(v); };
+    add(p);
+    if (on) { add(p.toLowerCase()); add(p.toUpperCase());
+      add(p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
+      add(p.replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()));
+      add([...p].map(c => c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()).join(""));
+    }
+    return out;
+  }
+
+  // ---- PDF via qpdf-wasm (fresh instance per attempt) ----
+  async function runQpdf(bytes, password) {
+    const m = await import(QPDF_JS);
+    const createModule = m.default || m.createModule || m;
+    let stderr = "";
+    const mod = await createModule({
+      locateFile: (p) => p.endsWith(".wasm") ? QPDF_WASM : p,
+      print: () => {},
+      printErr: (t) => { stderr += t + "\n"; },
+    });
+    mod.FS.writeFile("in.pdf", bytes);
+    try { mod.callMain(["--decrypt", "--password=" + password, "in.pdf", "out.pdf"]); }
+    catch (_) { /* nonzero exit — inspect output below */ }
+    let out = null;
+    try { out = mod.FS.readFile("out.pdf"); } catch (_) {}
+    if (out && out.length) return out;
+    if (/invalid password|incorrect password|password/i.test(stderr)) throw new WrongPassword();
+    throw new Error(stderr.trim() || "The PDF engine couldn't process this file.");
+  }
+  async function unlockPdf(bytes, passwords) {
+    for (const p of passwords) {
+      try { return { data: await runQpdf(bytes, p), used: p }; }
+      catch (e) { if (e instanceof WrongPassword) continue; throw e; }
+    }
+    throw new WrongPassword();
+  }
+
+  // ---- Office via officecrypto-tool ----
+  let officeMod = null, BufferCls = null;
+  async function loadOffice() {
+    if (!officeMod) { const m = await import(OFFICE_LIB); officeMod = m.default || m; }
+    if (!BufferCls) { const b = await import(BUFFER_LIB); BufferCls = b.Buffer || (b.default && b.default.Buffer); }
+    return officeMod;
+  }
+  async function unlockOffice(bytes, passwords) {
+    const oc = await loadOffice();
+    const input = BufferCls.from(bytes);
+    try { if (typeof oc.isEncrypted === "function" && !oc.isEncrypted(input)) throw new NotEncrypted(); }
+    catch (e) { if (e instanceof NotEncrypted) throw e; }
+    for (const p of passwords) {
+      try {
+        const res = await oc.decrypt(input, { password: p });
+        if (res && res.length) return { data: new Uint8Array(res), used: p };
+      } catch (_) { /* wrong password or unsupported — try next */ }
+    }
+    throw new WrongPassword();
+  }
+
+  // ---- submit ----
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = fileInput.files[0];
+    if (!f) { setMsg("Please choose a file.", "err"); return; }
+    if (!pw.value) { setMsg("Please enter the password.", "err"); return; }
+
+    const ext = extOf(f.name);
+    const isPdf = PDF_EXT.includes(ext);
+    const isOffice = OFFICE_EXT.includes(ext);
+    if (!isPdf && !isOffice) { setMsg("Unsupported file type: " + (ext || "unknown") + ".", "err"); return; }
+
+    go.disabled = true;
+    go.innerHTML = '<span class="spinner"></span>' + (isPdf ? "Loading PDF engine…" : "Loading…");
+    setMsg("Working on it — the engine downloads once, then it's instant.", "info");
+
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const passwords = passwordVariants(pw.value, variantsBox.checked);
+      const { data, used } = isPdf ? await unlockPdf(bytes, passwords)
+                                   : await unlockOffice(bytes, passwords);
+
+      const stem = f.name.slice(0, f.name.length - ext.length) || f.name;
+      const outName = stem + "-unlocked" + ext;
+      const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = outName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+      const via = used !== pw.value ? " (matched a capitalisation variant)" : "";
+      setMsg("Done — <strong>" + outName + "</strong> saved" + via + ".", "ok");
+    } catch (err) {
+      if (err instanceof WrongPassword) {
+        setMsg("That password didn't work. Double-check it" + (variantsBox.checked ? "" : ", or tick the case-variants option") + ".", "err");
+      } else if (err instanceof NotEncrypted) {
+        setMsg("This file doesn't appear to be password-protected.", "err");
+      } else if (String(err).includes("Failed to fetch") || String(err).includes("import")) {
+        setMsg("Couldn't load the engine. Check your internet connection and try again.", "err");
+      } else if (isOffice) {
+        setMsg("This Office file couldn't be unlocked here (the browser engine doesn't support every format). Try the laptop version of UnlockR.", "err");
+      } else {
+        setMsg("Something went wrong: " + err.message, "err");
+      }
+    } finally {
+      go.disabled = false;
+      go.textContent = "Unlock file";
+    }
+  });
+</script>
+</body>
+</html>
